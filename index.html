@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GH05T Block Blast 3D</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a0033 50%, #000 100%);
+            color: #00ff88;
+            overflow: hidden;
+            height: 100vh;
+            cursor: none;
+        }
+
+        #customCursor {
+            position: fixed;
+            width: 20px;
+            height: 20px;
+            background: radial-gradient(circle, #00ff88 0%, transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            transition: transform 0.1s ease;
+            box-shadow: 0 0 20px #00ff88;
+        }
+
+        .screen {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 0.5s ease;
+        }
+
+        .screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .title {
+            font-size: clamp(4rem, 12vw, 10rem);
+            font-weight: bold;
+            text-shadow: 
+                0 0 20px #00ff88,
+                0 0 40px #00ff88,
+                0 0 60px #00ff88;
+            animation: glow 2s ease-in-out infinite alternate;
+            letter-spacing: 0.1em;
+            margin-bottom: 2rem;
+        }
+
+        @keyframes glow {
+            from { filter: hue-rotate(0deg) drop-shadow(0 0 20px #00ff88); }
+            to { filter: hue-rotate(60deg) drop-shadow(0 0 40px #00ff88); }
+        }
+
+        .menu-button {
+            background: linear-gradient(45deg, #00ff88, #00cc66);
+            border: none;
+            padding: 1.5rem 3rem;
+            font-size: clamp(1.2rem, 4vw, 2rem);
+            font-weight: bold;
+            color: #000;
+            margin: 1rem;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 10px 30px rgba(0, 255, 136, 0.3);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .menu-button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            transition: left 0.5s;
+        }
+
+        .menu-button:hover::before {
+            left: 100%;
+        }
+
+        .menu-button:hover {
+            transform: translateY(-10px) scale(1.05);
+            box-shadow: 0 20px 40px rgba(0, 255, 136, 0.5);
+        }
+
+        .menu-button:active {
+            transform: translateY(-5px) scale(1.02);
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            color: #00ff88;
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px #00ff88;
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            padding: 2rem;
+            border-radius: 20px;
+            text-align: center;
+            display: none;
+            z-index: 200;
+        }
+
+        #pauseMenu {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            padding: 2rem;
+            border-radius: 20px;
+            text-align: center;
+            display: none;
+            z-index: 200;
+        }
+
+        .restart-btn {
+            background: #ff4444;
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.2rem;
+            border-radius: 10px;
+            cursor: pointer;
+            margin: 1rem;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .title { font-size: 6rem; }
+            .menu-button { padding: 1rem 2rem; font-size: 1.2rem; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Custom Cursor -->
+    <div id="customCursor"></div>
+
+    <!-- Welcome Screen -->
+    <div id="welcomeScreen" class="screen">
+        <div class="title">GH05T</div>
+        <div class="title" style="font-size: 0.6em; margin-top: -1rem;">STUDIOS</div>
+    </div>
+
+    <!-- Menu Screen -->
+    <div id="menuScreen" class="screen hidden">
+        <h1 style="font-size: 3rem; margin-bottom: 3rem; text-shadow: 0 0 20px #00ff88;">GHOST BLAST 3D</h1>
+        <button class="menu-button" onclick="startGame('classic')">CLASSIC</button>
+        <button class="menu-button" onclick="startGame('adventure')">ADVENTURE</button>
+        <button class="menu-button" onclick="showCredits()">CREDITS</button>
+    </div>
+
+    <!-- Game Container -->
+    <div id="gameContainer" style="display: none;">
+        <div id="ui">
+            <div>Score: <span id="score">0</span></div>
+            <div>Level: <span id="level">1</span></div>
+            <div>Combo: <span id="combo">0</span>x</div>
+        </div>
+        
+        <div id="pauseMenu">
+            <h2>PAUSED</h2>
+            <button class="menu-button" onclick="resumeGame()">RESUME</button>
+            <button class="menu-button" onclick="showMenu()">MENU</button>
+        </div>
+
+        <div id="gameOver">
+            <h2>GAME OVER</h2>
+            <div style="font-size: 2rem; margin: 1rem 0;">Final Score: <span id="finalScore">0</span></div>
+            <button class="restart-btn" onclick="restartGame()">PLAY AGAIN</button>
+            <button class="menu-button" onclick="showMenu()">MAIN MENU</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Game State
+        let gameState = {
+            scene: null,
+            camera: null,
+            renderer: null,
+            blocks: [],
+            particles: [],
+            score: 0,
+            level: 1,
+            combo: 0,
+            gameMode: 'classic',
+            isPaused: false,
+            gameRunning: false,
+            mouse: { x: 0, y: 0 },
+            raycaster: new THREE.Raycaster(),
+            pointer: new THREE.Vector2()
+        };
+
+        // Ghost Block Geometry (Procedural)
+        function createGhostBlock(size = 1) {
+            const group = new THREE.Group();
+            
+            // Main body (semi-transparent)
+            const bodyGeometry = new THREE.BoxGeometry(size * 0.8, size * 1.2, size * 0.8);
+            const bodyMaterial = new THREE.MeshPhongMaterial({
+                color: new THREE.Color().setHSL(Math.random() * 0.1 + 0.55, 0.8, 0.6),
+                transparent: true,
+                opacity: 0.9,
+                shininess: 100
+            });
+            const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            group.add(body);
+
+            // Ghost tail/wisps
+            for (let i = 0; i < 3; i++) {
+                const wispGeometry = new THREE.ConeGeometry(size * 0.3, size * 0.6, 4);
+                const wispMaterial = new THREE.MeshPhongMaterial({
+                    color: bodyMaterial.color,
+                    transparent: true,
+                    opacity: 0.6
+                });
+                const wisp = new THREE.Mesh(wispGeometry, wispMaterial);
+                wisp.position.set(
+                    (Math.random() - 0.5) * size * 0.5,
+                    -size * 0.8,
+                    (Math.random() - 0.5) * size * 0.5
+                );
+                wisp.rotation.z = Math.random() * Math.PI;
+                group.add(wisp);
+            }
+
+            // Glowing eyes
+            const eyeGeometry = new THREE.SphereGeometry(size * 0.1, 8, 8);
+            const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+            const leftEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+            leftEye.position.set(-size * 0.25, size * 0.2, size * 0.35);
+            const rightEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+            rightEye.position.set(size * 0.25, size * 0.2, size * 0.35);
+            group.add(leftEye, rightEye);
+
+            // Floating animation
+            group.userData = { 
+                originalY: 0, 
+                floatOffset: Math.random() * Math.PI * 2,
+                rotationSpeed: (Math.random() - 0.5) * 0.02,
+                targetScale: 1 + Math.random() * 0.2
+            };
+
+            return group;
+        }
+
+        // Initialize Game
+        function initGame() {
+            const container = document.getElementById('gameContainer');
+            
+            // Scene
+            gameState.scene = new THREE.Scene();
+            gameState.scene.fog = new THREE.FogExp2(0x000011, 0.02);
+
+            // Camera
+            gameState.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            gameState.camera.position.set(0, 8, 15);
+
+            // Renderer
+            gameState.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            gameState.renderer.setSize(window.innerWidth, window.innerHeight);
+            gameState.renderer.setClearColor(0x000011, 1);
+            gameState.renderer.shadowMap.enabled = true;
+            gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(gameState.renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+            gameState.scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0x00ff88, 1);
+            directionalLight.position.set(10, 10, 5);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            gameState.scene.add(directionalLight);
+
+            const pointLight = new THREE.PointLight(0x00ff88, 1, 50);
+            pointLight.position.set(0, 5, 0);
+            gameState.scene.add(pointLight);
+
+            // Grid floor
+            const gridHelper = new THREE.GridHelper(20, 20, 0x00ff88, 0x003322);
+            gridHelper.rotation.x = -Math.PI / 2;
+            gameState.scene.add(gridHelper);
+
+            // Event Listeners
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('click', onMouseClick);
+            window.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('keydown', onKeyDown);
+
+            // Custom cursor
+            document.getElementById('customCursor').style.display = 'block';
+        }
+
+        // Screen Management
+        function showWelcome() {
+            document.getElementById('welcomeScreen').classList.remove('hidden');
+            document.getElementById('menuScreen').classList.add('hidden');
+            document.getElementById('gameContainer').style.display = 'none';
+        }
+
+        function showMenu() {
+            document.getElementById('welcomeScreen').classList.add('hidden');
+            document.getElementById('menuScreen').classList.remove('hidden');
+            document.getElementById('gameContainer').style.display = 'none';
+            gameState.gameRunning = false;
+        }
+
+        function startGame(mode) {
+            gameState.gameMode = mode;
+            document.getElementById('welcomeScreen').classList.add('hidden');
+            document.getElementById('menuScreen').classList.add('hidden');
+            document.getElementById('gameContainer').style.display = 'block';
+            
+            if (!gameState.scene) {
+                initGame();
+            }
+            resetGame();
+            gameState.gameRunning = true;
+            animate();
+        }
+
+        function showCredits() {
+            alert('GH05T STUDIOS\n\n3D Ghost Block Blast\nBuilt with ❤️ and Three.js\n\nPress ESC to return');
+            showMenu();
+        }
+
+        // Game Logic
+        function resetGame() {
+            gameState.blocks = [];
+            gameState.particles = [];
+            gameState.score = 0;
+            gameState.level = 1;
+            gameState.combo = 0;
+            gameState.isPaused = false;
+            updateUI();
+            
+            // Clear scene
+            while(gameState.scene.children.length > 0) {
+                gameState.scene.remove(gameState.scene.children[0]);
+            }
+            
+            // Re-add lights and grid
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+            gameState.scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0x00ff88, 1);
+            directionalLight.position.set(10, 10, 5);
+            gameState.scene.add(directionalLight);
+            const pointLight = new THREE.PointLight(0x00ff88, 1, 50);
+            pointLight.position.set(0, 5, 0);
+            gameState.scene.add(pointLight);
+            const gridHelper = new THREE.GridHelper(20, 20, 0x00ff88, 0x003322);
+            gridHelper.rotation.x = -Math.PI / 2;
+            gameState.scene.add(gridHelper);
+
+            spawnBlocks();
+        }
+
+        function spawnBlocks() {
+            const blockCount = 5 + gameState.level * 2;
+            for (let i = 0; i < blockCount; i++) {
+                const block = createGhostBlock(1 + Math.random() * 0.5);
+                block.position.set(
+                    (Math.random() - 0.5) * 12,
+                    Math.random() * 4 + 2,
+                    (Math.random() - 0.5) * 12
+                );
+                block.scale.setScalar(0.1);
+                gameState.blocks.push(block);
+                gameState.scene.add(block);
+            }
+        }
+
+        function onMouseMove(event) {
+            gameState.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            gameState.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            const cursor = document.getElementById('customCursor');
+            cursor.style.left = event.clientX + 'px';
+            cursor.style.top = event.clientY + 'px';
+        }
+
+        function onMouseClick(event) {
+            if (!gameState.gameRunning || gameState.isPaused) return;
+
+            gameState.pointer.x = gameState.mouse.x;
+            gameState.pointer.y = gameState.mouse.y;
+            gameState.raycaster.setFromCamera(gameState.pointer, gameState.camera);
+
+            const intersects = gameState.raycaster.intersectObjects(gameState.blocks, true);
+            if (intersects.length > 0) {
+                const block = intersects[0].object.parent;
+                destroyBlock(block);
+            }
+        }
+
+        function onKeyDown(event) {
+            if (event.code === 'Space') {
+                event.preventDefault();
+                togglePause();
+            } else if (event.code === 'Escape') {
+                if (gameState.gameRunning) {
+                    showMenu();
+                }
+            }
+        }
+
+        function destroyBlock(block) {
+            // Create explosion particles
+            createExplosion(block.position);
+
+            // Remove block
+            const index = gameState.blocks.indexOf(block);
+            if (index > -1) {
+                gameState.blocks.splice(index, 1);
+                gameState.scene.remove(block);
+            }
+
+            // Update score and combo
+            gameState.score += 100 * gameState.combo * gameState.level;
+            gameState.combo++;
+            
+            if (gameState.combo % 10 === 0) {
+                gameState.level++;
+            }
+
+            updateUI();
+
+            // Check win condition
+            if (gameState.blocks.length === 0) {
+                setTimeout(() => {
+                    spawnBlocks();
+                }, 500);
+            }
+        }
+
+        function createExplosion(position) {
+            for (let i = 0; i < 20; i++) {
+                const particle = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.1, 6, 6),
+                    new THREE.MeshBasicMaterial({
+                        color: new THREE.Color().setHSL(0.55 + Math.random() * 0.1, 0.8, 0.8),
+                        transparent: true,
+                        opacity: 1
+                    })
+                );
+                particle.position.copy(position);
+                particle.velocity = new THREE.Vector3(
+                    (Math.random() - 0.5) * 4,
+                    Math.random() * 3,
+                    (Math.random() - 0.5) * 4
+                );
+                gameState.particles.push(particle);
+                gameState.scene.add(particle);
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = gameState.score.toLocaleString();
+            document.getElementById('level').textContent = gameState.level;
+            document.getElementById('combo').textContent = gameState.combo;
+        }
+
+        function togglePause() {
+            gameState.isPaused = !gameState.isPaused;
+            document.getElementById('pauseMenu').style.display = gameState.isPaused ? 'block' : 'none';
+        }
+
+        function resumeGame() {
+            gameState.isPaused = false;
+            document.getElementById('pauseMenu').style.display = 'none';
+        }
+
+        function restartGame() {
+            resetGame();
+            document.getElementById('gameOver').style.display = 'none';
+        }
+
+        function gameOver() {
+            gameState.gameRunning = false;
+            document.getElementById('finalScore').textContent = gameState.score.toLocaleString();
+            document.getElementById('gameOver').style.display = 'block';
+        }
+
+        // Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (!gameState.gameRunning || gameState.isPaused) {
+                gameState.renderer.render(gameState.scene, gameState.camera);
+                return;
+            }
+
+            // Camera follow mouse
+            gameState.camera.position.x += (gameState.mouse.x * 5 - gameState.camera.position.x) * 0.05;
+            gameState.camera.position.y += (-gameState.mouse.y * 3 - gameState.camera.position.y + 8) * 0.05;
+            gameState.camera.lookAt(0, 0, 0);
+
+            // Animate blocks
+            gameState.blocks.forEach(block => {
+                // Floating
+                block.userData.originalY += 0.01;
+                block.position.y = block.userData.originalY + Math.sin(block.userData.floatOffset + block.userData.originalY) * 0.3;
+                
+                // Rotation
+                block.rotation.y += block.userData.rotationSpeed;
+                block.rotation.x += 0.005;
+                
+                // Pulsing scale
+                const scale = 0.8 + Math.sin(block.userData.originalY * 2) * 0.2;
+                block.scale.setScalar(scale);
+            });
+
+            // Animate particles
+            for (let i = gameState.particles.length - 1; i >= 0; i--) {
+                const particle = gameState.particles[i];
+                particle.position.add(particle.velocity);
+                particle.velocity.multiplyScalar(0.98);
+                particle.material.opacity -= 0.02;
+                particle.scale.multiplyScalar(0.99);
+
+                if (particle.material.opacity <= 0 || particle.position.y > 20) {
+                    gameState.scene.remove(particle);
+                    gameState.particles.splice(i, 1);
+                }
+            }
+
+            // Game over condition (blocks reach bottom)
+            const gameOverCondition = gameState.blocks.some(block => block.position.y < -2);
+            if (gameOverCondition) {
+                gameOver();
+                return;
+            }
+
+            gameState.renderer.render(gameState.scene, gameState.camera);
+        }
+
+        function onWindowResize() {
+            if (gameState.camera && gameState.renderer) {
+                gameState.camera.aspect = window.innerWidth / window.innerHeight;
+                gameState.camera.updateProjectionMatrix();
+                gameState.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        }
+
+        // Initialize
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                document.getElementById('welcomeScreen').classList.add('hidden');
+                document.getElementById('menuScreen').classList.remove('hidden');
+            }, 3000);
+        });
+
+        // Global functions for buttons
+        window.startGame = startGame;
+        window.showMenu = showMenu;
+        window.showCredits = showCredits;
+        window.resumeGame = resumeGame;
+        window.restartGame = restartGame;
+        window.togglePause = togglePause;
+    </script>
+</body>
+</html>
